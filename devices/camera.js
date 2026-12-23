@@ -21,6 +21,7 @@ export default class Camera extends RingPolledDevice {
 
         this.hasBattery1 = Boolean(this.device.data.hasOwnProperty('battery_voltage'))
         this.hasBattery2 = Boolean(this.device.data.hasOwnProperty('battery_voltage_2'))
+        this.hasPrivacyCover = typeof this.device.data.health?.privacy_cover_enabled === 'boolean'
 
         this.hevcEnabled = this.device.data?.settings?.video_settings?.hevc_enabled
             ? this.device.data.settings.video_settings.hevc_enabled
@@ -116,6 +117,11 @@ export default class Camera extends RingPolledDevice {
                     state: null
                 }
             } : {},
+            ...this.hasPrivacyCover ? {
+                privacy_cover: {
+                    state: null
+                }
+            } : {},
             subscriptions: {
                 ding: { failures: 0, skipCycles: 0, reportedNotPermitted: false },
                 motion: { failures: 0, skipCycles: 0, reportedNotPermitted: false }
@@ -181,6 +187,12 @@ export default class Camera extends RingPolledDevice {
                 siren: {
                     component: 'switch',
                     icon: 'mdi:alarm-light'
+                }
+            } : {},
+            ...this.hasPrivacyCover ? {
+                privacy_cover: {
+                    component: 'binary_sensor',
+                    device_class: 'opening'
                 }
             } : {},
             snapshot: {
@@ -653,6 +665,21 @@ export default class Camera extends RingPolledDevice {
             if (sirenState !== this.data.siren.state || isPublish) {
                 this.data.siren.state = sirenState
                 this.mqttPublish(this.entity.siren.state_topic, this.data.siren.state)
+            }
+        }
+
+        if (this.hasPrivacyCover) {
+            const { health, alerts } = this.device.data
+            const coverClosed = health?.privacy_cover_enabled
+            const isConnected = this.heartbeat > 0 && health?.connected !== false && alerts?.connection !== 'offline'
+            let coverState = 'None'
+            if (isConnected && typeof coverClosed === 'boolean') {
+                // Ring reports true when the cover is closed.
+                coverState = coverClosed ? 'OFF' : 'ON'
+            }
+            if (coverState !== this.data.privacy_cover.state || isPublish) {
+                this.data.privacy_cover.state = coverState
+                this.mqttPublish(this.entity.privacy_cover.state_topic, coverState)
             }
         }
 
